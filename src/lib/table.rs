@@ -74,6 +74,10 @@ fn create_pdf_table_file(mut pdf_writer: PdfWriter, students: &Vec<Student>, pdf
     let text_step = row_step / 2.0;
 
     for student in students {
+        let points = student.points.ok_or_else(|| {
+            format!("Missing value in 'Broj poena' for student {}", student.index)
+        })?;
+
         // Index number
         content.set_fill_rgb(0.0, 0.0, 0.0);
         content.save_state();
@@ -113,7 +117,7 @@ fn create_pdf_table_file(mut pdf_writer: PdfWriter, students: &Vec<Student>, pdf
         content.set_text_matrix([1.0, 0.0, 0.0, 1.0, 0.0, 2.0]);
         content.set_font(font_name, 10.0);
         content.set_leading(12.0);
-        content.show(Str(student.points.unwrap().to_string().as_bytes()));
+        content.show(Str(points.to_string().as_bytes()));
         content.next_line_using_leading();
         content.end_text();
         content.restore_state();
@@ -293,4 +297,27 @@ fn create_table_header(content: &mut Content, font_name: Name) {
     content.end_text();
     content.restore_state();
     content.restore_state();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reports_student_index_for_missing_points() -> Result<(), Box<dyn Error>> {
+        let data = "\
+Broj indeksa,Ime i prezime,Broj poena,Komentar
+ra001-2021,Student A,0,
+ra002-2021,Student B,,
+";
+        let mut reader = Reader::from_reader(data.as_bytes());
+        let students = parse_students_from_grading_file(&mut reader)?;
+
+        let err = create_pdf_table_file(PdfWriter::new(), &students, PathBuf::new()).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "Missing value in 'Broj poena' for student ra002-2021"
+        );
+        Ok(())
+    }
 }
